@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Indian Rail Ticketing Server — COA Hardware & Memory Simulator</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-badge">COA · UE25CS2302</div>
+      <div>
+        <h1>Indian Rail Ticketing Server Simulator</h1>
+        <p class="subtitle">Cache-Memory Hierarchy, Virtual Memory, IEEE 754, DMA &amp; Parallel Processing</p>
+      </div>
+    </div>
+    <div class="global-telemetry">
+      <div class="tele-pill">
+        <span class="tele-label">L1 Hit</span>
+        <span id="global-l1-hit" class="tele-val text-emerald">0.0%</span>
+      </div>
+      <div class="tele-pill">
+        <span class="tele-label">AMAT</span>
+        <span id="global-amat" class="tele-val text-cyan">0.00 ns</span>
+      </div>
+      <div class="tele-pill">
+        <span class="tele-label">Page Faults</span>
+        <span id="global-pf" class="tele-val text-rose">0</span>
+      </div>
+      <div class="tele-pill">
+        <span class="tele-label">DMA Saved</span>
+        <span id="global-dma-saved" class="tele-val text-amber">0 cyc</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tab-nav" role="tablist">
+    <button class="tab-btn active" data-tab="cache" role="tab">1. Cache Hierarchy (L1/L2/L3)</button>
+    <button class="tab-btn" data-tab="vm" role="tab">2. Virtual Memory &amp; TLB</button>
+    <button class="tab-btn" data-tab="fp" role="tab">3. IEEE 754 &amp; Assembly CPU</button>
+    <button class="tab-btn" data-tab="io" role="tab">4. I/O, DMA &amp; Arduino</button>
+    <button class="tab-btn" data-tab="parallel" role="tab">5. Parallel Processing</button>
+    <button class="tab-btn" data-tab="perf" role="tab">6. Performance &amp; Graphs</button>
+  </nav>
+
+  <main class="app-main">
+    <!-- ==================== MODULE 1: CACHE MEMORY ==================== -->
+    <section id="tab-cache" class="tab-panel active">
+      <div class="panel-header">
+        <div>
+          <h2>Multi-Level Cache Memory Hierarchy (L1 / L2 / L3)</h2>
+          <p>Simulate thousands of passengers querying 10 Indian Railways trains. Hot trains stay in L1/L2; cold trains miss to L3 or Main Memory.</p>
+        </div>
+        <div class="action-group">
+          <button id="btn-cache-step" class="btn btn-secondary">Step 1 Request</button>
+          <button id="btn-cache-burst" class="btn btn-primary">Simulate 1,000 Requests</button>
+          <button id="btn-cache-auto" class="btn btn-accent">Auto Stream: OFF</button>
+          <button id="btn-cache-reset" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        <!-- Left: Configuration & 10 Trains Workload -->
+        <div class="card">
+          <h3>Cache Configuration &amp; Train Request Weights</h3>
+          <div class="form-grid">
+            <label>Mapping Policy
+              <select id="cache-mapping">
+                <option value="set">Set-Associative (2-Way)</option>
+                <option value="direct">Direct-Mapped (1-Way)</option>
+                <option value="full">Fully Associative</option>
+              </select>
+            </label>
+            <label>Replacement Policy
+              <select id="cache-replacement">
+                <option value="LRU">LRU (Least Recently Used)</option>
+                <option value="FIFO">FIFO (First-In First-Out)</option>
+                <option value="Random">Random</option>
+              </select>
+            </label>
+            <label>Write Policy
+              <select id="cache-write">
+                <option value="write-back">Write-Back</option>
+                <option value="write-through">Write-Through</option>
+              </select>
+            </label>
+            <label>L1 / L2 / L3 Slots
+              <select id="cache-sizes">
+                <option value="4,8,16">L1: 4 · L2: 8 · L3: 16</option>
+                <option value="2,4,8">L1: 2 · L2: 4 · L3: 8</option>
+                <option value="6,12,24">L1: 6 · L2: 12 · L3: 24</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="section-divider">
+            <span>10 Indian Railways Trains — Set Request Intensity (0–100)</span>
+            <button id="btn-cache-tatkal-preset" class="btn btn-xs btn-secondary">Load Tatkal Hotspot Preset</button>
+          </div>
+          <div id="train-weights-list" class="train-weights-list"></div>
+        </div>
+
+        <!-- Right: Animated L1 / L2 / L3 / Main Memory -->
+        <div class="card">
+          <div class="card-top-row">
+            <h3>Live Cache Hierarchy Animation</h3>
+            <div id="cache-last-event" class="event-badge">Ready to simulate</div>
+          </div>
+
+          <div class="cache-metrics-bar">
+            <div class="metric-box"><span class="m-label">Total Req</span><span id="c-total" class="m-val">0</span></div>
+            <div class="metric-box"><span class="m-label">L1 Hits</span><span id="c-l1-hit" class="m-val text-emerald">0</span></div>
+            <div class="metric-box"><span class="m-label">L2 Hits</span><span id="c-l2-hit" class="m-val text-cyan">0</span></div>
+            <div class="metric-box"><span class="m-label">L3 Hits</span><span id="c-l3-hit" class="m-val text-amber">0</span></div>
+            <div class="metric-box"><span class="m-label">RAM Misses</span><span id="c-ram-miss" class="m-val text-rose">0</span></div>
+            <div class="metric-box"><span class="m-label">Hit Ratio</span><span id="c-hit-ratio" class="m-val">0.0%</span></div>
+            <div class="metric-box"><span class="m-label">AMAT</span><span id="c-amat" class="m-val text-cyan">0.00 ns</span></div>
+          </div>
+
+          <div class="addr-breakdown" id="cache-addr-breakdown">
+            <span>Address Breakdown:</span>
+            <code>Tag: --</code> <code>Index: --</code> <code>Offset: --</code>
+          </div>
+
+          <div class="hierarchy-stack">
+            <div class="cache-tier tier-l1">
+              <div class="tier-header">
+                <strong>L1 Cache <span id="l1-size-label" class="text-emerald"></span></strong>
+                <span class="tier-meta">Fastest · 1 ns · SRAM</span>
+              </div>
+              <div id="l1-slots" class="cache-slots"></div>
+            </div>
+            <div class="cache-tier tier-l2">
+              <div class="tier-header">
+                <strong>L2 Cache <span id="l2-size-label" class="text-cyan"></span></strong>
+                <span class="tier-meta">Medium · 4 ns · SRAM</span>
+              </div>
+              <div id="l2-slots" class="cache-slots"></div>
+            </div>
+            <div class="cache-tier tier-l3">
+              <div class="tier-header">
+                <strong>L3 Cache (Shared) <span id="l3-size-label" class="text-amber"></span></strong>
+                <span class="tier-meta">Large · 12 ns · eDRAM/SRAM</span>
+              </div>
+              <div id="l3-slots" class="cache-slots"></div>
+            </div>
+            <div class="cache-tier tier-ram">
+              <div class="tier-header">
+                <strong>Main Memory (DRAM)</strong>
+                <span class="tier-meta">Backing Store · 80 ns · All 10 Train Records</span>
+              </div>
+              <div id="ram-slots" class="cache-slots ram-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 2: VIRTUAL MEMORY ==================== -->
+    <section id="tab-vm" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Virtual Memory, TLB &amp; Page Replacement Visualizer</h2>
+          <p>Watch a live <code>IRCTC_Booking_Process</code> request virtual pages, translate via TLB &amp; Page Table, and handle Page Faults with latency math.</p>
+        </div>
+        <div class="action-group">
+          <button id="btn-vm-step" class="btn btn-primary">Step Next Page Access</button>
+          <button id="btn-vm-run" class="btn btn-accent">Auto Run: OFF</button>
+          <button id="btn-vm-reset" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        <div class="card">
+          <h3>Process &amp; Memory Parameters</h3>
+          <div class="form-grid">
+            <label>Page Replacement
+              <select id="vm-algo">
+                <option value="LRU">LRU (Least Recently Used)</option>
+                <option value="FIFO">FIFO (First-In First-Out)</option>
+              </select>
+            </label>
+            <label>Physical RAM Frames
+              <select id="vm-frames-count">
+                <option value="4">4 Frames (16 KB)</option>
+                <option value="3">3 Frames (12 KB)</option>
+                <option value="5">5 Frames (20 KB)</option>
+              </select>
+            </label>
+            <label>TLB Latency (ns)
+              <input id="vm-tlb-lat" type="number" value="2" min="1" max="50" />
+            </label>
+            <label>RAM Latency (ns)
+              <input id="vm-ram-lat" type="number" value="80" min="10" max="500" />
+            </label>
+            <label>Page Fault Service (ns)
+              <input id="vm-pf-lat" type="number" value="5000" min="500" max="50000" />
+            </label>
+            <label>Page Size
+              <input type="text" value="4 KB (12-bit Offset)" disabled />
+            </label>
+          </div>
+
+          <div class="section-divider">
+            <span>Virtual Page Reference Queue (Process: <code>IRCTC_Ticket_Engine</code>)</span>
+            <button id="btn-vm-random" class="btn btn-xs btn-secondary">Generate Random Trace</button>
+          </div>
+          <div id="vm-trace-queue" class="trace-queue"></div>
+
+          <div class="latency-formula-box" id="vm-latency-box">
+            <h4>Effective Access Time (EAT) &amp; Latency Breakdown</h4>
+            <p class="formula">EAT = α·(TLB + RAM) + (1 - α)·(TLB + 2·RAM) + p<sub>fault</sub>·(Page Fault Penalty)</p>
+            <div class="vm-stats-grid">
+              <div><span>Accesses:</span> <strong id="vm-accesses">0</strong></div>
+              <div><span>TLB Hit Rate (α):</span> <strong id="vm-tlb-rate" class="text-cyan">0.0%</strong></div>
+              <div><span>Page Faults:</span> <strong id="vm-pf-count" class="text-rose">0</strong></div>
+              <div><span>Fault Rate:</span> <strong id="vm-pf-rate" class="text-rose">0.0%</strong></div>
+              <div><span>Last Step Latency:</span> <strong id="vm-last-lat" class="text-amber">0 ns</strong></div>
+              <div><span>Computed EAT:</span> <strong id="vm-eat" class="text-emerald">0.00 ns</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top-row">
+            <h3>Animated MMU Translation Pipeline</h3>
+            <div id="vm-step-status" class="event-badge">Waiting for CPU request</div>
+          </div>
+
+          <div class="mmu-pipeline">
+            <div class="mmu-stage" id="mmu-cpu">
+              <div class="stage-title">1. CPU Virtual Addr</div>
+              <div class="stage-body" id="mmu-cpu-val">VP: -- | Offset: --</div>
+            </div>
+            <div class="mmu-arrow">→</div>
+            <div class="mmu-stage" id="mmu-tlb-stage">
+              <div class="stage-title">2. TLB Lookup</div>
+              <div class="stage-body" id="mmu-tlb-val">Idle</div>
+            </div>
+            <div class="mmu-arrow">→</div>
+            <div class="mmu-stage" id="mmu-pt-stage">
+              <div class="stage-title">3. Page Table</div>
+              <div class="stage-body" id="mmu-pt-val">Idle</div>
+            </div>
+            <div class="mmu-arrow">→</div>
+            <div class="mmu-stage" id="mmu-ram-stage">
+              <div class="stage-title">4. Physical RAM</div>
+              <div class="stage-body" id="mmu-ram-val">Idle</div>
+            </div>
+          </div>
+
+          <div class="vm-tables-grid">
+            <div>
+              <h4>TLB (4-Entry Associative)</h4>
+              <table class="data-table">
+                <thead><tr><th>Virtual Page</th><th>Frame</th><th>Age/Order</th></tr></thead>
+                <tbody id="vm-tlb-body"></tbody>
+              </table>
+            </div>
+            <div>
+              <h4>Page Table (Process Pages 0–7)</h4>
+              <table class="data-table">
+                <thead><tr><th>VP#</th><th>Module</th><th>Valid</th><th>Frame</th></tr></thead>
+                <tbody id="vm-pt-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <h4 style="margin-top:14px;">Physical RAM Frames &amp; Disk Swap</h4>
+          <div id="vm-frames-visual" class="frames-visual"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 3: IEEE 754 & ASSEMBLY CPU ==================== -->
+    <section id="tab-fp" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>IEEE 754 Floating-Point Fare Engine &amp; Assembly CPU Simulation</h2>
+          <p>Compute ticket fare, GST, Tatkal surcharge &amp; refund in 32-bit IEEE 754 single precision, then watch CPU assembly instructions execute step-by-step.</p>
+        </div>
+        <div class="action-group">
+          <button id="btn-asm-step" class="btn btn-primary">Step CPU Cycle</button>
+          <button id="btn-asm-run" class="btn btn-accent">Auto Execute</button>
+          <button id="btn-asm-reset" class="btn btn-ghost">Reset CPU</button>
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        <!-- Left: IEEE 754 Calculator & Bit Breakdown -->
+        <div class="card">
+          <h3>Ticket Fare &amp; IEEE 754 Single-Precision (32-bit)</h3>
+          <div class="form-grid">
+            <label>Base Ticket Fare (₹)
+              <input id="fp-base" type="number" step="0.01" value="1450.75" min="1" />
+            </label>
+            <label>GST Rate (%)
+              <select id="fp-gst">
+                <option value="5">5% (AC Class)</option>
+                <option value="12">12% (Executive / Premium)</option>
+                <option value="0">0% (Non-AC Sleeper)</option>
+              </select>
+            </label>
+            <label>Tatkal / Dynamic Surcharge (₹)
+              <input id="fp-surcharge" type="number" step="0.01" value="315.40" min="0" />
+            </label>
+            <label>Cancellation Fee (%)
+              <input id="fp-cancel-pct" type="number" step="1" value="15" min="0" max="100" />
+            </label>
+          </div>
+          <button id="btn-fp-calc" class="btn btn-secondary" style="margin-top:10px;width:100%;">Compute IEEE 754 &amp; Load Into CPU</button>
+
+          <div class="fp-results" id="fp-results"></div>
+
+          <h4 style="margin-top:14px;">32-bit IEEE 754 Bit Layout (Final Payable Fare)</h4>
+          <div class="ieee-bits-container">
+            <div class="ieee-group ieee-sign">
+              <span class="ieee-label">Sign (1b)</span>
+              <code id="ieee-sign-bits">0</code>
+            </div>
+            <div class="ieee-group ieee-exp">
+              <span class="ieee-label">Exponent (8b)</span>
+              <code id="ieee-exp-bits">10001001</code>
+            </div>
+            <div class="ieee-group ieee-mant">
+              <span class="ieee-label">Mantissa (23b)</span>
+              <code id="ieee-mant-bits">11000110010011001100110</code>
+            </div>
+          </div>
+          <div class="ieee-meta-row">
+            <span>Hex: <strong id="ieee-hex" class="text-cyan">0x44E32666</strong></span>
+            <span>IEEE 754 Value: <strong id="ieee-val" class="text-emerald">₹0.00</strong></span>
+            <span>Rounding Error: <strong id="ieee-err" class="text-amber">0.000000</strong></span>
+          </div>
+        </div>
+
+        <!-- Right: Animated Fetch-Decode-Execute CPU & Registers -->
+        <div class="card">
+          <div class="card-top-row">
+            <h3>CPU Pipeline &amp; Register File (ARM-Style)</h3>
+            <div id="asm-cycle-badge" class="event-badge">Cycle: 0 | Stage: IDLE</div>
+          </div>
+
+          <div class="cpu-pipeline-visual">
+            <div class="pipe-box" id="pipe-fetch">
+              <div class="pipe-title">FETCH</div>
+              <div class="pipe-content" id="pipe-fetch-txt">—</div>
+            </div>
+            <div class="pipe-arrow">➔</div>
+            <div class="pipe-box" id="pipe-decode">
+              <div class="pipe-title">DECODE</div>
+              <div class="pipe-content" id="pipe-decode-txt">—</div>
+            </div>
+            <div class="pipe-arrow">➔</div>
+            <div class="pipe-box" id="pipe-execute">
+              <div class="pipe-title">EXECUTE</div>
+              <div class="pipe-content" id="pipe-execute-txt">—</div>
+            </div>
+          </div>
+
+          <div class="cpu-split">
+            <div>
+              <h4>Assembly Program (Fare + GST + Surcharge)</h4>
+              <div id="asm-code-list" class="asm-code-list"></div>
+            </div>
+            <div>
+              <h4>CPU Registers</h4>
+              <div id="cpu-registers" class="register-grid"></div>
+              <div class="cpu-flags">
+                <span>PC: <strong id="reg-pc">0x00</strong></span>
+                <span>IR: <strong id="reg-ir">NOP</strong></span>
+                <span>ALU Flag: <strong id="reg-flag">Z=0 N=0</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 4: I/O, DMA & ARDUINO ==================== -->
+    <section id="tab-io" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>I/O Organization, DMA Controller &amp; Arduino Hardware Interfacing</h2>
+          <p>Compare Programmed I/O, Interrupt-Driven I/O, and DMA transfers, and test the interactive Arduino Uno Interrupt &amp; DMA hardware circuit.</p>
+        </div>
+        <div class="action-group">
+          <button id="btn-io-run" class="btn btn-primary">Run I/O Transfer Comparison</button>
+          <button id="btn-io-reset" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        <!-- Left: Programmed I/O vs Interrupt vs DMA -->
+        <div class="card">
+          <h3>I/O Transfer Simulation (Ticket Payload Transfer)</h3>
+          <div class="form-grid">
+            <label>Payload Size (Bytes)
+              <select id="io-payload">
+                <option value="4096">4 KB (Batch of 16 Tickets)</option>
+                <option value="1024">1 KB (4 Tickets)</option>
+                <option value="16384">16 KB (64 Tickets)</option>
+              </select>
+            </label>
+            <label>DMA Mode
+              <select id="io-dma-mode">
+                <option value="burst">DMA Burst Mode</option>
+                <option value="steal">DMA Cycle-Stealing Mode</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="io-lanes">
+            <div class="io-lane">
+              <div class="io-lane-head">
+                <strong>1. Programmed I/O (CPU Polling)</strong>
+                <span id="io-pio-cycles" class="text-rose">0 CPU cycles</span>
+              </div>
+              <div class="progress-track"><div id="bar-pio" class="progress-fill bg-rose"></div></div>
+              <small>CPU continuously polls status register; 100% CPU blocked during transfer.</small>
+            </div>
+            <div class="io-lane">
+              <div class="io-lane-head">
+                <strong>2. Interrupt-Driven I/O</strong>
+                <span id="io-int-cycles" class="text-amber">0 CPU cycles</span>
+              </div>
+              <div class="progress-track"><div id="bar-int" class="progress-fill bg-amber"></div></div>
+              <small>CPU does other work between bytes/words, interrupted per word + ISR overhead.</small>
+            </div>
+            <div class="io-lane">
+              <div class="io-lane-head">
+                <strong>3. Direct Memory Access (DMA)</strong>
+                <span id="io-dma-cycles" class="text-emerald">0 CPU cycles</span>
+              </div>
+              <div class="progress-track"><div id="bar-dma" class="progress-fill bg-emerald"></div></div>
+              <small>CPU initializes DMA controller once; DMA transfers directly to RAM via system bus.</small>
+            </div>
+          </div>
+
+          <div class="dma-bus-diagram">
+            <div class="bus-node" id="bus-cpu">CPU<br><small id="bus-cpu-state">Idle</small></div>
+            <div class="bus-line" id="bus-line-1">═══ System Bus ═══</div>
+            <div class="bus-node" id="bus-dma">DMA Controller<br><small id="bus-dma-state">Standby</small></div>
+            <div class="bus-line" id="bus-line-2">═══</div>
+            <div class="bus-node" id="bus-ram">RAM / Disk<br><small id="bus-ram-state">Ready</small></div>
+          </div>
+        </div>
+
+        <!-- Right: Interactive Arduino Circuit + Code Block -->
+        <div class="card">
+          <div class="card-top-row">
+            <h3>Interactive Arduino Uno Interrupt &amp; DMA Circuit</h3>
+            <span id="arduino-status" class="event-badge">Pin D2: LOW | LED: OFF</span>
+          </div>
+
+          <div class="arduino-circuit-box">
+            <svg id="arduino-svg" viewBox="0 0 560 230" class="circuit-svg">
+              <!-- Arduino Uno Board -->
+              <rect x="20" y="30" width="210" height="170" rx="10" fill="#0f3d56" stroke="#38bdf8" stroke-width="2" />
+              <text x="125" y="55" text-anchor="middle" fill="#e0f2fe" font-size="14" font-weight="bold">ARDUINO UNO (ATmega328P)</text>
+              <rect x="45" y="75" width="90" height="45" rx="4" fill="#1e293b" stroke="#64748b" />
+              <text x="90" y="102" text-anchor="middle" fill="#cbd5e1" font-size="11">MCU + ISR</text>
+              <!-- Pins -->
+              <circle cx="215" cy="80" r="6" fill="#fbbf24" />
+              <text x="195" y="84" text-anchor="end" fill="#fde68a" font-size="11">D2 (INT0)</text>
+              <circle cx="215" cy="125" r="6" fill="#34d399" />
+              <text x="195" y="129" text-anchor="end" fill="#a7f3d0" font-size="11">D13 (LED)</text>
+              <circle cx="215" cy="165" r="6" fill="#38bdf8" />
+              <text x="195" y="169" text-anchor="end" fill="#bae6fd" font-size="11">SPI / DMA</text>
+
+              <!-- Wires -->
+              <path id="wire-int" d="M 221 80 L 320 80" stroke="#64748b" stroke-width="3" fill="none" />
+              <path id="wire-led" d="M 221 125 L 330 125" stroke="#64748b" stroke-width="3" fill="none" />
+              <path id="wire-dma" d="M 221 165 L 320 165" stroke="#64748b" stroke-width="3" fill="none" />
+
+              <!-- Push Button (Booking Request) -->
+              <g id="btn-arduino-trigger" class="svg-clickable">
+                <rect x="320" y="55" width="110" height="46" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="2" />
+                <circle cx="345" cy="78" r="10" fill="#f59e0b" />
+                <text x="385" y="75" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="bold">BOOK BTN</text>
+                <text x="385" y="90" text-anchor="middle" fill="#fcd34d" font-size="9">(Click to INT)</text>
+              </g>
+
+              <!-- LED (Processed Indicator) -->
+              <circle id="svg-led-glow" cx="350" cy="125" r="18" fill="rgba(16,185,129,0)" />
+              <circle id="svg-led-bulb" cx="350" cy="125" r="10" fill="#064e3b" stroke="#10b981" stroke-width="2" />
+              <text x="372" y="129" fill="#d1fae5" font-size="11">Booking LED (D13)</text>
+
+              <!-- DMA Storage Module -->
+              <rect x="320" y="148" width="215" height="36" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" />
+              <text x="427" y="170" text-anchor="middle" fill="#bae6fd" font-size="11">DMA / SD Ticket Buffer (SPI)</text>
+            </svg>
+          </div>
+
+          <div class="section-divider">
+            <span>Arduino Uno Sample Code (Hardware Interrupt + DMA Transfer)</span>
+            <button id="btn-copy-arduino" class="btn btn-xs btn-secondary">Copy Code</button>
+          </div>
+          <pre class="code-block"><code id="arduino-code-text">const int BOOK_BTN_PIN = 2;   // Hardware Interrupt INT0
+const int STATUS_LED   = 13;  // Booking Processed LED
+volatile bool bookingIRQ = false;
+
+void onBookingInterrupt() {   // ISR triggered on button press
+  bookingIRQ = true;
+}
+
+void setup() {
+  pinMode(BOOK_BTN_PIN, INPUT_PULLUP);
+  pinMode(STATUS_LED, OUTPUT);
+  attachInterrupt(digitalPinToInterrupt(BOOK_BTN_PIN), onBookingInterrupt, FALLING);
+  Serial.begin(115200);
+}
+
+void loop() {
+  if (bookingIRQ) {
+    bookingIRQ = false;
+    digitalWrite(STATUS_LED, HIGH);
+    // Trigger DMA-style SPI burst write to ticket storage buffer
+    Serial.println("IRQ -> DMA Burst Transfer Complete");
+    delay(150);
+    digitalWrite(STATUS_LED, LOW);
+  }
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 5: PARALLEL PROCESSING ==================== -->
+    <section id="tab-parallel" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Parallel Processing &amp; Multi-Core Server Load Simulator</h2>
+          <p>Adjust passenger traffic from Low Traffic to Tatkal Peak Rush and watch the multi-core CPU package handle concurrent booking threads.</p>
+        </div>
+        <div class="action-group">
+          <button id="btn-par-toggle" class="btn btn-primary">Start Traffic Simulation</button>
+          <button id="btn-par-reset" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        <div class="card">
+          <h3>Traffic &amp; Processor Configuration</h3>
+          <div class="slider-control">
+            <div class="slider-head">
+              <span>Passenger Request Rate</span>
+              <strong id="par-rate-label" class="text-cyan">400 req/s (Mid Traffic)</strong>
+            </div>
+            <input id="par-traffic-slider" type="range" min="50" max="2500" step="50" value="400" />
+            <div class="slider-ticks">
+              <span>Low (50)</span><span>Mid (500)</span><span>Peak (1500)</span><span>Tatkal (2500)</span>
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:14px;">
+            <label>CPU Core Count
+              <select id="par-cores">
+                <option value="2">2 Cores</option>
+                <option value="4" selected>4 Cores</option>
+                <option value="8">8 Cores</option>
+                <option value="16">16 Cores</option>
+              </select>
+            </label>
+            <label>Concurrency Scenario
+              <select id="par-scenario">
+                <option value="normal">Normal Distributed Bookings</option>
+                <option value="tatkal">Tatkal 10:00 AM Burst</option>
+                <option value="two-users">2 Users Booking Same Seat Simultaneously</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="par-metrics-grid">
+            <div class="metric-box"><span class="m-label">Throughput</span><span id="par-throughput" class="m-val text-emerald">0 req/s</span></div>
+            <div class="metric-box"><span class="m-label">Queue Depth</span><span id="par-queue" class="m-val text-amber">0</span></div>
+            <div class="metric-box"><span class="m-label">Cache Contention</span><span id="par-contention" class="m-val text-rose">0.0%</span></div>
+            <div class="metric-box"><span class="m-label">Avg Wait</span><span id="par-wait" class="m-val text-cyan">0 ms</span></div>
+          </div>
+
+          <div id="par-race-alert" class="alert-box" style="display:none;">
+            <strong>Simultaneous Seat Lock Detected:</strong> 2 concurrent threads attempted to book the same berth; Mutex/CAS resolved conflict with 1 retry cycle.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top-row">
+            <h3>Processor Die — Live Core Utilization</h3>
+            <span id="par-pkg-label" class="event-badge">4-Core Server CPU</span>
+          </div>
+          <!-- Rectangle representing the Processor Package with dynamic cores inside -->
+          <div id="processor-package" class="processor-package"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 6: PERFORMANCE & GRAPHS ==================== -->
+    <section id="tab-perf" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Performance Evaluation &amp; Comparative Graphs</h2>
+          <p>Quantitative analysis across Low Traffic, Mid Traffic, Peak Time, Tatkal Rush, and 2 Simultaneous Users.</p>
+        </div>
+        <div class="action-group">
+          <button id="btn-perf-run" class="btn btn-primary">Run Full Benchmark &amp; Plot Graphs</button>
+        </div>
+      </div>
+
+      <div class="perf-summary-cards" id="perf-summary-cards"></div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <h3>1. Cache Hit Ratio vs. Miss Ratio Across Traffic Loads</h3>
+          <canvas id="chart-hit-miss" width="520" height="260"></canvas>
+        </div>
+        <div class="card">
+          <h3>2. AMAT (ns) &amp; Page Fault Rate Across Scenarios</h3>
+          <canvas id="chart-amat-pf" width="520" height="260"></canvas>
+        </div>
+        <div class="card">
+          <h3>3. Execution Cycles: Programmed I/O vs. Interrupt vs. DMA</h3>
+          <canvas id="chart-io-cycles" width="520" height="260"></canvas>
+        </div>
+        <div class="card">
+          <h3>4. Multi-Core Throughput vs. Cache Contention</h3>
+          <canvas id="chart-parallel" width="520" height="260"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/utils.js"></script>
+  <script src="js/cache.js"></script>
+  <script src="js/virtual-memory.js"></script>
+  <script src="js/floating-point.js"></script>
+  <script src="js/io-dma.js"></script>
+  <script src="js/parallel.js"></script>
+  <script src="js/performance.js"></script>
+</body>
+</html>
